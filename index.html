@@ -157,7 +157,7 @@
         <h2>Painel de Controle e Atendimento</h2>
         <div>
           <button class="action-btn" onclick="abrirModalNovoChamadoGestor()">+ Novo Chamado (Atendimento)</button>
-          <button class="action-btn secondary" onclick="abrirModalGerenciarTecnicos()">👥 Gerenciar Técnicos</button>
+          <button class="action-btn secondary" onclick="abrirModalGerenciarTecnicos()">👥 Gerenciar Equipe</button>
         </div>
       </div>
     </div>
@@ -194,6 +194,11 @@
         <div style="margin-top: 10px;">
           <label><strong>Atribuir Técnico Responsável:</strong></label>
           <select id="g-tech-select"></select>
+        </div>
+
+        <div style="margin-top: 10px;">
+          <label><strong>Unidade Responsável:</strong></label>
+          <select id="g-unidade-select"></select>
         </div>
 
         <div style="margin-top: 10px;">
@@ -241,18 +246,24 @@
     </div>
   </div>
 
-  <!-- MODAL - GERENCIAR TÉCNICOS (GESTOR) -->
+  <!-- MODAL - GERENCIAR EQUIPE (TÉCNICO / GESTOR) -->
   <div id="modal-tecnicos" class="modal">
     <div class="modal-content">
       <div class="modal-header">
-        <h3>Cadastrar / Gerenciar Técnicos</h3>
+        <h3>Cadastrar Equipe (Técnico / Gestor)</h3>
         <span class="close-btn" onclick="fecharModal('modal-tecnicos')">&times;</span>
       </div>
-      <div style="display: flex; gap: 8px; margin-bottom: 15px;">
-        <input type="text" id="novo-tecnico-nome" placeholder="Nome do novo técnico">
-        <button class="action-btn" onclick="cadastrarTecnico()">Adicionar</button>
+      <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 15px;">
+        <input type="text" id="novo-membro-nome" placeholder="Nome completo">
+        <input type="email" id="novo-membro-email" placeholder="E-mail (ex: nome@transparencia.sp.gov.br)">
+        <input type="password" id="novo-membro-senha" placeholder="Senha inicial (ex: 123456)">
+        <select id="novo-membro-perfil">
+          <option value="tecnico">Técnico Operacional</option>
+          <option value="gestor">Gestor / Atendente</option>
+        </select>
+        <button class="action-btn" onclick="cadastrarMembroEquipe()">Cadastrar Usuário</button>
       </div>
-      <h4>Técnicos Ativos:</h4>
+      <h4>Equipe Cadastrada:</h4>
       <ul id="lista-tecnicos-modal" style="margin-top: 10px; padding-left: 20px;"></ul>
     </div>
   </div>

@@ -276,6 +276,8 @@ async function verDetalheCidadao(id) {
     .from('parecer_tecnico')
     .select('descricao_parecer')
     .eq('id_solicitacao', id)
+    .order('data_emissao', { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   document.getElementById('cidadao-detalhe').style.display = 'block';
@@ -362,6 +364,18 @@ async function carregarEdicaoGestor(id) {
 
   if (!os) return;
 
+  const { data: unidades } = await _supabase.from('unidade').select('*');
+  const selectUnidade = document.getElementById('g-unidade-select');
+  if (selectUnidade) {
+    selectUnidade.innerHTML = '<option value="">Sem unidade</option>';
+    if (unidades) {
+      unidades.forEach(un => {
+        const selected = os.id_unidade_responsavel === un.id_unidade ? 'selected' : '';
+        selectUnidade.innerHTML += `<option value="${un.id_unidade}" ${selected}>${un.nome_unidade}</option>`;
+      });
+    }
+  }
+
   document.getElementById('gestor-painel-edicao').style.display = 'block';
   document.getElementById('g-os-id').value = os.id_solicitacao;
   document.getElementById('g-proto-title').textContent = `#${os.id_solicitacao}`;
@@ -372,13 +386,17 @@ async function carregarEdicaoGestor(id) {
 
 async function salvarEdicaoGestor() {
   const id = document.getElementById('g-os-id').value;
+  const selectUnidade = document.getElementById('g-unidade-select');
+  const idUnidade = selectUnidade && selectUnidade.value ? parseInt(selectUnidade.value, 10) : null;
 
   const { error } = await _supabase
     .from('solicitacao')
     .update({
       categoria: document.getElementById('g-prio-select').value,
       status: document.getElementById('g-status-select').value,
-      descricao: document.getElementById('g-notas-input').value
+      descricao: document.getElementById('g-notas-input').value,
+      id_gestor_responsavel: usuarioAtual ? usuarioAtual.id_usuario : null,
+      id_unidade_responsavel: idUnidade
     })
     .eq('id_solicitacao', id);
 
@@ -414,39 +432,71 @@ async function abrirModalGerenciarTecnicos() {
   const lista = document.getElementById('lista-tecnicos-modal');
   lista.innerHTML = '<li>Carregando...</li>';
 
-  const { data: tecnicos } = await _supabase
+  const { data: equipe, error } = await _supabase
     .from('usuario')
-    .select('*')
-    .eq('perfil', 'tecnico');
+    .select('nome, email, perfil')
+    .in('perfil', ['tecnico', 'gestor']);
 
   lista.innerHTML = '';
-  if (tecnicos) {
-    tecnicos.forEach(t => lista.innerHTML += `<li>${t.nome} (${t.email})</li>`);
+  if (error) {
+    lista.innerHTML = '<li>Erro ao carregar equipe.</li>';
+  } else if (equipe && equipe.length > 0) {
+    equipe.forEach(m => {
+      lista.innerHTML += `<li><strong>${m.nome}</strong> (${m.perfil}) — ${m.email}</li>`;
+    });
+  } else {
+    lista.innerHTML = '<li>Nenhum técnico ou gestor cadastrado.</li>';
   }
+
   document.getElementById('modal-tecnicos').style.display = 'flex';
 }
 
-async function cadastrarTecnico() {
-  const nome = document.getElementById('novo-tecnico-nome').value.trim();
-  if (!nome) return;
+async function cadastrarMembroEquipe() {
+  const nome = document.getElementById('novo-membro-nome').value.trim();
+  const email = document.getElementById('novo-membro-email').value.trim().toLowerCase();
+  const senha = document.getElementById('novo-membro-senha').value;
+  const perfil = document.getElementById('novo-membro-perfil').value;
 
-  const { error } = await _supabase.from('usuario').insert([
-    {
-      nome: nome,
-      email: `${nome.toLowerCase().replace(/\s+/g, '.')}@transparencia.sp.gov.br`,
-      senha: '123',
-      perfil: 'tecnico'
-    }
-  ]);
-
-  if (error) {
-    alert('Erro ao adicionar técnico: ' + error.message);
+  if (!nome || !email || !senha) {
+    alert('Preencha nome, e-mail e senha.');
     return;
   }
 
-  document.getElementById('novo-tecnico-nome').value = '';
+  const { data: existente } = await _supabase
+    .from('usuario')
+    .select('id_usuario')
+    .eq('email', email)
+    .maybeSingle();
+
+  if (existente) {
+    alert('Já existe um usuário com este e-mail.');
+    return;
+  }
+
+  const { error } = await _supabase
+    .from('usuario')
+    .insert([
+      {
+        nome,
+        email,
+        senha,
+        perfil,
+        senha_provisoria: true
+      }
+    ]);
+
+  if (error) {
+    alert('Erro ao cadastrar: ' + error.message);
+    return;
+  }
+
+  document.getElementById('novo-membro-nome').value = '';
+  document.getElementById('novo-membro-email').value = '';
+  document.getElementById('novo-membro-senha').value = '';
+
   await abrirModalGerenciarTecnicos();
   await renderizarPainel();
+  alert(`${perfil === 'gestor' ? 'Gestor' : 'Técnico'} cadastrado com sucesso!`);
 }
 
 // =========================================================================
@@ -475,21 +525,33 @@ async function salvarAtualizacaoTecnico() {
   const novoStatus = document.getElementById('t-status-select').value;
   const notasTecnico = document.getElementById('t-notas-input').value;
 
-  await _supabase
+  const { error: errOs } = await _supabase
     .from('solicitacao')
     .update({ status: novoStatus })
     .eq('id_solicitacao', id);
 
-  if (notasTecnico.trim()) {
-    await _supabase.from('parecer_tecnico').insert([
-      {
-        id_solicitacao: parseInt(id),
-        descricao_parecer: notasTecnico,
-        id_tecnico: 1
-      }
-    ]);
+  if (errOs) {
+    alert('Erro ao atualizar status: ' + errOs.message);
+    return;
   }
 
+  if (notasTecnico.trim()) {
+    const idTecnicoLogado = usuarioAtual && usuarioAtual.id_usuario ? usuarioAtual.id_usuario : 1;
+    const { error: errParecer } = await _supabase.from('parecer_tecnico').insert([
+      {
+        id_solicitacao: parseInt(id, 10),
+        descricao_parecer: notasTecnico.trim(),
+        id_tecnico: idTecnicoLogado
+      }
+    ]);
+
+    if (errParecer) {
+      alert('Erro ao salvar parecer técnico: ' + errParecer.message);
+      return;
+    }
+  }
+
+  document.getElementById('t-notas-input').value = '';
   await renderizarPainel();
   alert('Parecer técnico gravado no Supabase com sucesso!');
 }
